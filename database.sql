@@ -1,3 +1,6 @@
+CREATE DATABASE IF NOT EXISTS `db_klinik` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE `db_klinik`;
+
 -- Database MediSync
 DROP TABLE IF EXISTS kunjungan;
 DROP TABLE IF EXISTS jadwal_praktik;

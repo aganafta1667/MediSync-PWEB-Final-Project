@@ -88,6 +88,8 @@ include __DIR__ . '/../includes/header.php';
                 <?= csrf_field() ?><input type="hidden" name="id" value="<?= $d['id'] ?>">
                 <button class="btn btn-sm btn-outline-danger">Batalkan</button>
             </form>
+            <?php elseif ($d['status'] === 'Selesai'): ?>
+            <a href="<?= url('pasien/cetak.php?id=' . (int)$d['id']) ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-printer"></i> Cetak</a>
             <?php else: ?><span class="text-muted">-</span><?php endif; ?>
         </td>
     </tr>

@@ -12,14 +12,16 @@ $menus = [
     'admin' => [
         ['dashboard', 'dashboard.php', 'Dashboard'], ['dokter', 'admin/users.php?role=dokter', 'Dokter'],
         ['pasien', 'admin/users.php?role=pasien', 'Pasien'], ['jadwal', 'admin/jadwal.php', 'Jadwal Praktik'],
-        ['kunjungan', 'admin/kunjungan.php', 'Kunjungan'],
+        ['kunjungan', 'admin/kunjungan.php', 'Kunjungan'], ['profil', 'profil.php', 'Profil'],
     ],
     'dokter' => [
         ['dashboard', 'dashboard.php', 'Dashboard'], ['kunjungan', 'dokter/kunjungan.php', 'Kunjungan Pasien'],
+        ['profil', 'profil.php', 'Profil'],
     ],
     'pasien' => [
         ['dashboard', 'dashboard.php', 'Dashboard'], ['jadwal', 'pasien/jadwal.php', 'Jadwal Dokter'],
         ['daftar', 'pasien/daftar.php', 'Daftar Kunjungan'], ['riwayat', 'pasien/riwayat.php', 'Riwayat'],
+        ['profil', 'profil.php', 'Profil'],
     ],
 ];
 ?>
@@ -59,7 +61,7 @@ $menus = [
                         <?php if ($publicNav): ?>
                             <a class="btn btn-primary btn-sm" href="<?= url('dashboard.php') ?>">Dashboard</a>
                         <?php else: ?>
-                            <span class="user-chip"><span class="user-name"><?= e($u['nama']) ?></span><small><?= e($u['role']) ?></small></span>
+                            <a class="user-chip text-decoration-none text-reset" href="<?= url('profil.php') ?>" title="Profil Saya"><span class="user-name"><?= e($u['nama']) ?></span><small><?= e($u['role']) ?></small></a>
                         <?php endif; ?>
                         <form method="POST" action="<?= url('logout.php') ?>" class="d-inline">
                             <?= csrf_field() ?>

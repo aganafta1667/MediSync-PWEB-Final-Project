@@ -2,6 +2,8 @@
 
 Aplikasi web sistem informasi manajemen klinik rawat jalan untuk menghubungkan pasien, dokter, dan administrator dalam satu alur pendaftaran, penjadwalan, pemeriksaan, dan pencatatan riwayat kunjungan.
 
+Link Website: https://medisync.xo.je/
+
 ## Akun Demo
 
 | Role   | Username  | Password    |

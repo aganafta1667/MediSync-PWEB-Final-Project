@@ -24,12 +24,12 @@ include __DIR__ . '/includes/header.php';
 <!-- Beranda -->
 <section class="hero" id="beranda">
     <div class="container">
-        <div class="row align-items-center g-5">
+        <div class="row align-items-center g-4 g-lg-5">
             <div class="col-lg-7">
                 <p class="eyebrow">MediSync &middot; Layanan Rawat Jalan</p>
                 <h1>Pelayanan klinik yang tertata, dari pendaftaran hingga hasil pemeriksaan.</h1>
                 <p class="lead">Daftarkan kunjungan secara daring, lihat jadwal praktik dokter, dan akses kembali diagnosa serta resep Anda kapan saja melalui satu sistem terpadu.</p>
-                <div class="d-flex flex-wrap gap-2">
+                <div class="d-grid d-sm-flex flex-wrap gap-2">
                     <?php if (user()): ?>
                         <a href="<?= url('dashboard.php') ?>" class="btn btn-on-dark btn-lg">Buka Dashboard</a>
                     <?php else: ?>
@@ -52,15 +52,15 @@ include __DIR__ . '/includes/header.php';
 
 <section class="stat-strip">
     <div class="container"><div class="row g-0">
-        <div class="col-4"><div class="item"><div class="num"><?= (int)$nDokter ?></div><div class="lbl">Dokter</div></div></div>
-        <div class="col-4"><div class="item"><div class="num"><?= (int)$nJadwal ?></div><div class="lbl">Sesi Praktik / Minggu</div></div></div>
-        <div class="col-4"><div class="item"><div class="num">6</div><div class="lbl">Hari Layanan</div></div></div>
+        <div class="col-12 col-sm-4 stat-col"><div class="item"><div class="num"><?= (int)$nDokter ?></div><div class="lbl">Dokter</div></div></div>
+        <div class="col-12 col-sm-4 stat-col"><div class="item"><div class="num"><?= (int)$nJadwal ?></div><div class="lbl">Sesi Praktik / Minggu</div></div></div>
+        <div class="col-12 col-sm-4 stat-col"><div class="item"><div class="num">6</div><div class="lbl">Hari Layanan</div></div></div>
     </div></div>
 </section>
 
 <!-- Tentang -->
 <section class="section" id="tentang">
-    <div class="container"><div class="row g-5 align-items-start">
+    <div class="container"><div class="row g-4 g-lg-5 align-items-start">
         <div class="col-lg-6">
             <p class="eyebrow">Tentang Kami</p>
             <h2 class="mb-3">Sistem informasi untuk pelayanan yang lebih teratur.</h2>
@@ -128,23 +128,23 @@ include __DIR__ . '/includes/header.php';
             </div>
             <a href="<?= url(user() ? 'pasien/daftar.php' : 'login.php') ?>" class="btn btn-outline-primary"><?= user() ? 'Daftar Kunjungan' : 'Masuk untuk Mendaftar' ?></a>
         </div>
-        <div class="row g-4">
+        <div class="row g-3 g-md-4">
             <?php foreach ($dokter as $d): ?>
-            <div class="col-md-6 col-lg-4"><div class="doc-card">
+            <div class="col-12 col-md-6 col-lg-4"><div class="doc-card">
                 <h3><?= e($d['nama']) ?></h3>
                 <div class="spes"><?= e($d['spes']) ?></div>
                 <?php if (!empty($d['jadwal'])): foreach ($d['jadwal'] as $j): ?>
-                    <div class="slot"><span><?= e($j['hari']) ?></span><span><?= jam($j['jam_mulai']) ?> &ndash; <?= jam($j['jam_selesai']) ?></span></div>
+                    <div class="slot"><span><?= e($j['hari']) ?></span><span><?= e(jam($j['jam_mulai'])) ?> &ndash; <?= e(jam($j['jam_selesai'])) ?></span></div>
                 <?php endforeach; else: ?><div class="slot"><span class="text-muted">Jadwal belum tersedia</span></div><?php endif; ?>
             </div></div>
-            <?php endforeach; if (!$dokter): ?><div class="col-12 text-muted">Data dokter belum tersedia.</div><?php endif; ?>
+            <?php endforeach; if (!$dokter): ?><div class="col-12"><div class="alert alert-secondary mb-0">Data dokter belum tersedia.</div></div><?php endif; ?>
         </div>
     </div>
 </section>
 
 <!-- Kontak -->
 <section class="section" id="kontak">
-    <div class="container"><div class="row g-5">
+    <div class="container"><div class="row g-4 g-lg-5">
         <div class="col-lg-5">
             <p class="eyebrow">Kontak</p>
             <h2 class="mb-3">Hubungi kami.</h2>

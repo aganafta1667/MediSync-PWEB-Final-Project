@@ -2,12 +2,35 @@
 require_once __DIR__ . '/../includes/functions.php';
 require_login('pasien');
 
-$cari = trim($_GET['cari'] ?? '');
-$like = "%$cari%";
-$rows = all("SELECT d.id, d.nama, d.spesialisasi, j.id jid, j.hari, j.jam_mulai, j.jam_selesai
-             FROM users d LEFT JOIN jadwal_praktik j ON j.dokter_id = d.id
-             WHERE d.role = 'dokter' AND (d.nama LIKE ? OR d.spesialisasi LIKE ?)
-             ORDER BY d.nama, FIELD(j.hari," . HARI_SQL . "), j.jam_mulai", 'ss', [$like, $like]);
+$q = trim((string)($_GET['q'] ?? ($_GET['cari'] ?? '')));
+$hariRaw = trim((string)($_GET['hari'] ?? ''));
+$hari = in_array($hariRaw, HARI, true) ? $hariRaw : '';
+$isFiltered = ($q !== '' || $hari !== '');
+
+$where = ["d.role = 'dokter'"];
+$types = '';
+$params = [];
+
+if ($q !== '') {
+    $like = '%' . $q . '%';
+    $where[] = "(d.nama LIKE ? OR IFNULL(d.spesialisasi, '') LIKE ?)";
+    $types .= 'ss';
+    array_push($params, $like, $like);
+}
+if ($hari !== '') {
+    $where[] = 'j.hari = ?';
+    $types .= 's';
+    $params[] = $hari;
+}
+
+$rows = all(
+    "SELECT d.id, d.nama, d.spesialisasi, j.id jid, j.hari, j.jam_mulai, j.jam_selesai
+     FROM users d LEFT JOIN jadwal_praktik j ON j.dokter_id = d.id
+     WHERE " . implode(' AND ', $where) . "
+     ORDER BY d.nama, FIELD(j.hari," . HARI_SQL . "), j.jam_mulai",
+    $types,
+    $params
+);
 $dokter = [];
 foreach ($rows as $r) {
     $dokter[$r['id']]['nama'] = $r['nama'];
@@ -21,9 +44,25 @@ include __DIR__ . '/../includes/header.php';
 ?>
 <h4 class="mb-3">Jadwal Dokter</h4>
 <form class="row g-2 mb-3" method="get">
-    <div class="col-sm-8 col-md-5"><input type="search" name="cari" class="form-control" placeholder="Cari nama dokter atau spesialisasi..." value="<?= e($cari) ?>"></div>
-    <div class="col-auto"><button class="btn btn-outline-primary"><i class="bi bi-search"></i> Cari</button></div>
-    <?php if ($cari): ?><div class="col-auto"><a href="?" class="btn btn-outline-secondary">Reset</a></div><?php endif; ?>
+    <div class="col-sm-6 col-md-5">
+        <input type="search" name="q" class="form-control" placeholder="Cari nama dokter atau spesialisasi..." value="<?= e($q) ?>">
+    </div>
+    <div class="col-sm-4 col-md-3">
+        <select name="hari" class="form-select" data-autosubmit>
+            <option value="">Semua Hari</option>
+            <?php foreach (HARI as $h): ?>
+                <option value="<?= e($h) ?>" <?= $hari === $h ? 'selected' : '' ?>><?= e($h) ?></option>
+            <?php endforeach; ?>
+        </select>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-primary"><i class="bi bi-search"></i> Cari</button>
+    </div>
+    <?php if ($isFiltered): ?>
+        <div class="col-auto">
+            <a href="<?= url('pasien/jadwal.php') ?>" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    <?php endif; ?>
 </form>
 
 <div class="row g-3">
@@ -43,7 +82,7 @@ include __DIR__ . '/../includes/header.php';
         <?php else: ?><p class="text-muted mb-0">Belum ada jadwal praktik.</p><?php endif; ?>
     </div></div></div>
 <?php endforeach; if (!$dokter): ?>
-    <div class="col-12"><div class="alert alert-secondary">Dokter tidak ditemukan.</div></div>
+    <div class="col-12"><div class="alert alert-secondary"><?php if ($isFiltered): ?>Jadwal dokter tidak ditemukan untuk filter yang dipilih. <a href="<?= url('pasien/jadwal.php') ?>">Reset filter</a><?php else: ?>Dokter tidak ditemukan.<?php endif; ?></div></div>
 <?php endif; ?>
 </div>
 <?php include __DIR__ . '/../includes/footer.php'; ?>

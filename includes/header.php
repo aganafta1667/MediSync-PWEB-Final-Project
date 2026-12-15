@@ -61,7 +61,10 @@ $menus = [
                         <?php else: ?>
                             <span class="user-chip"><span class="user-name"><?= e($u['nama']) ?></span><small><?= e($u['role']) ?></small></span>
                         <?php endif; ?>
-                        <a class="btn btn-outline-primary btn-sm" href="<?= url('logout.php') ?>">Keluar</a>
+                        <form method="POST" action="<?= url('logout.php') ?>" class="d-inline">
+                            <?= csrf_field() ?>
+                            <button type="submit" class="btn btn-outline-primary btn-sm">Keluar</button>
+                        </form>
                     <?php else: ?>
                         <a class="btn btn-outline-primary btn-sm" href="<?= url('login.php') ?>">Masuk</a>
                         <a class="btn btn-primary btn-sm" href="<?= url('register.php') ?>">Daftar</a>

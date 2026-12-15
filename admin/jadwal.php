@@ -10,30 +10,107 @@ $row = ['dokter_id' => '', 'hari' => '', 'jam_mulai' => '', 'jam_selesai' => '']
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     if (($_POST['act'] ?? '') === 'hapus') {
-        q("DELETE FROM jadwal_praktik WHERE id = ?", 'i', [(int)$_POST['id']]);
-        flash('success', 'Jadwal berhasil dihapus.');
+        $delId = (int)($_POST['id'] ?? 0);
+        $terkait = one("SELECT COUNT(*) AS total FROM kunjungan WHERE jadwal_id = ?", 'i', [$delId]);
+        if ((int)($terkait['total'] ?? 0) > 0) {
+            flash('danger', 'Jadwal tidak dapat dihapus karena masih memiliki riwayat kunjungan pasien.');
+        } else {
+            try {
+                q("DELETE FROM jadwal_praktik WHERE id = ?", 'i', [$delId]);
+                flash('success', 'Jadwal berhasil dihapus.');
+            } catch (mysqli_sql_exception $e) {
+                flash('danger', handle_db_exception($e, 'Gagal menghapus jadwal. Silakan coba lagi.'));
+            }
+        }
         redirect('admin/jadwal.php');
     }
     $pid = (int)($_POST['id'] ?? 0);
-    $row = ['dokter_id' => (int)($_POST['dokter_id'] ?? 0), 'hari' => $_POST['hari'] ?? '',
-            'jam_mulai' => $_POST['jam_mulai'] ?? '', 'jam_selesai' => $_POST['jam_selesai'] ?? ''];
+    $row = [
+        'dokter_id' => (int)($_POST['dokter_id'] ?? 0),
+        'hari' => trim((string)($_POST['hari'] ?? '')),
+        'jam_mulai' => trim((string)($_POST['jam_mulai'] ?? '')),
+        'jam_selesai' => trim((string)($_POST['jam_selesai'] ?? '')),
+    ];
 
     if (!one("SELECT id FROM users WHERE id = ? AND role = 'dokter'", 'i', [$row['dokter_id']])) $err[] = 'Dokter tidak valid.';
     if (!in_array($row['hari'], HARI, true)) $err[] = 'Hari tidak valid.';
-    if ($row['jam_mulai'] === '' || $row['jam_selesai'] === '') $err[] = 'Jam wajib diisi.';
-    elseif ($row['jam_selesai'] <= $row['jam_mulai']) $err[] = 'Jam selesai harus lebih besar dari jam mulai.';
+
+    $timeRegex = '/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/';
+    $jamMulai = '';
+    $jamSelesai = '';
+    if ($row['jam_mulai'] === '' || $row['jam_selesai'] === '') {
+        $err[] = 'Jam wajib diisi.';
+    } elseif (preg_match($timeRegex, $row['jam_mulai']) !== 1 || preg_match($timeRegex, $row['jam_selesai']) !== 1) {
+        $err[] = 'Format jam tidak valid. Gunakan format HH:MM (00:00-23:59).';
+    } else {
+        $jamMulai = strlen($row['jam_mulai']) === 5 ? $row['jam_mulai'] . ':00' : $row['jam_mulai'];
+        $jamSelesai = strlen($row['jam_selesai']) === 5 ? $row['jam_selesai'] . ':00' : $row['jam_selesai'];
+        $row['jam_mulai'] = $jamMulai;
+        $row['jam_selesai'] = $jamSelesai;
+        if ($jamMulai >= $jamSelesai) {
+            $err[] = 'Jam selesai harus lebih besar dari jam mulai.';
+        }
+    }
 
     if (!$err) {
-        if ($pid) {
-            q("UPDATE jadwal_praktik SET dokter_id=?, hari=?, jam_mulai=?, jam_selesai=? WHERE id=?",
-              'isssi', [$row['dokter_id'], $row['hari'], $row['jam_mulai'], $row['jam_selesai'], $pid]);
-            flash('success', 'Jadwal berhasil diperbarui.');
-        } else {
-            q("INSERT INTO jadwal_praktik (dokter_id, hari, jam_mulai, jam_selesai) VALUES (?,?,?,?)",
-              'isss', [$row['dokter_id'], $row['hari'], $row['jam_mulai'], $row['jam_selesai']]);
-            flash('success', 'Jadwal berhasil ditambahkan.');
+        $blocked = false;
+        if ($pid > 0) {
+            $lama = one("SELECT dokter_id, hari FROM jadwal_praktik WHERE id = ?", 'i', [$pid]);
+            if (!$lama) {
+                flash('danger', 'Jadwal tidak ditemukan.');
+                redirect('admin/jadwal.php');
+            }
+            if ((int)$lama['dokter_id'] !== $row['dokter_id']) {
+                $jmlKunjungan = one("SELECT COUNT(*) AS total FROM kunjungan WHERE jadwal_id = ?", 'i', [$pid]);
+                if ((int)($jmlKunjungan['total'] ?? 0) > 0) {
+                    flash('danger', 'Dokter pada jadwal tidak dapat diubah karena sudah memiliki riwayat kunjungan. Buat jadwal baru untuk dokter lain.');
+                    $blocked = true;
+                }
+            }
+            if (!$blocked && $lama['hari'] !== $row['hari']) {
+                $jmlMenunggu = one("SELECT COUNT(*) AS total FROM kunjungan WHERE jadwal_id = ? AND status = 'Menunggu'", 'i', [$pid]);
+                if ((int)($jmlMenunggu['total'] ?? 0) > 0) {
+                    flash('danger', 'Hari jadwal tidak dapat diubah karena masih memiliki kunjungan berstatus Menunggu.');
+                    $blocked = true;
+                }
+            }
         }
-        redirect('admin/jadwal.php');
+
+        if (!$blocked) {
+            $overlapSql = "SELECT id, hari, jam_mulai, jam_selesai FROM jadwal_praktik
+                           WHERE dokter_id = ? AND hari = ? AND jam_mulai < ? AND jam_selesai > ?";
+            $overlapTypes = 'isss';
+            $overlapParams = [$row['dokter_id'], $row['hari'], $jamSelesai, $jamMulai];
+            if ($pid > 0) {
+                $overlapSql .= " AND id <> ?";
+                $overlapTypes .= 'i';
+                $overlapParams[] = $pid;
+            }
+            $overlap = one($overlapSql, $overlapTypes, $overlapParams);
+
+            if ($overlap) {
+                flash(
+                    'danger',
+                    'Jadwal bentrok dengan jadwal yang sudah terdaftar pada hari '
+                    . $overlap['hari'] . ' (' . jam($overlap['jam_mulai']) . ' - ' . jam($overlap['jam_selesai']) . ').'
+                );
+            } else {
+                try {
+                    if ($pid) {
+                        q("UPDATE jadwal_praktik SET dokter_id=?, hari=?, jam_mulai=?, jam_selesai=? WHERE id=?",
+                          'isssi', [$row['dokter_id'], $row['hari'], $jamMulai, $jamSelesai, $pid]);
+                        flash('success', 'Jadwal berhasil diperbarui.');
+                    } else {
+                        q("INSERT INTO jadwal_praktik (dokter_id, hari, jam_mulai, jam_selesai) VALUES (?,?,?,?)",
+                          'isss', [$row['dokter_id'], $row['hari'], $jamMulai, $jamSelesai]);
+                        flash('success', 'Jadwal berhasil ditambahkan.');
+                    }
+                    redirect('admin/jadwal.php');
+                } catch (mysqli_sql_exception $e) {
+                    flash('danger', handle_db_exception($e, 'Gagal menyimpan jadwal. Silakan coba lagi.'));
+                }
+            }
+        }
     }
     $aksi = $pid ? 'edit' : 'tambah';
     $id = $pid;

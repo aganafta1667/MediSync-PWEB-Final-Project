@@ -10,8 +10,18 @@ $row = ['dokter_id' => '', 'hari' => '', 'jam_mulai' => '', 'jam_selesai' => '']
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     if (($_POST['act'] ?? '') === 'hapus') {
-        q("DELETE FROM jadwal_praktik WHERE id = ?", 'i', [(int)$_POST['id']]);
-        flash('success', 'Jadwal berhasil dihapus.');
+        $delId = (int)($_POST['id'] ?? 0);
+        $terkait = one("SELECT COUNT(*) AS total FROM kunjungan WHERE jadwal_id = ?", 'i', [$delId]);
+        if ((int)($terkait['total'] ?? 0) > 0) {
+            flash('danger', 'Jadwal tidak dapat dihapus karena masih memiliki riwayat kunjungan pasien.');
+        } else {
+            try {
+                q("DELETE FROM jadwal_praktik WHERE id = ?", 'i', [$delId]);
+                flash('success', 'Jadwal berhasil dihapus.');
+            } catch (mysqli_sql_exception $e) {
+                flash('danger', handle_db_exception($e, 'Gagal menghapus jadwal. Silakan coba lagi.'));
+            }
+        }
         redirect('admin/jadwal.php');
     }
     $pid = (int)($_POST['id'] ?? 0);
@@ -43,37 +53,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (!$err) {
-        $overlapSql = "SELECT id, hari, jam_mulai, jam_selesai FROM jadwal_praktik
-                       WHERE dokter_id = ? AND hari = ? AND jam_mulai < ? AND jam_selesai > ?";
-        $overlapTypes = 'isss';
-        $overlapParams = [$row['dokter_id'], $row['hari'], $jamSelesai, $jamMulai];
+        $blocked = false;
         if ($pid > 0) {
-            $overlapSql .= " AND id <> ?";
-            $overlapTypes .= 'i';
-            $overlapParams[] = $pid;
-        }
-        $overlap = one($overlapSql, $overlapTypes, $overlapParams);
-
-        if ($overlap) {
-            flash(
-                'danger',
-                'Jadwal bentrok dengan jadwal yang sudah terdaftar pada hari '
-                . $overlap['hari'] . ' (' . jam($overlap['jam_mulai']) . ' - ' . jam($overlap['jam_selesai']) . ').'
-            );
-        } else {
-            try {
-                if ($pid) {
-                    q("UPDATE jadwal_praktik SET dokter_id=?, hari=?, jam_mulai=?, jam_selesai=? WHERE id=?",
-                      'isssi', [$row['dokter_id'], $row['hari'], $jamMulai, $jamSelesai, $pid]);
-                    flash('success', 'Jadwal berhasil diperbarui.');
-                } else {
-                    q("INSERT INTO jadwal_praktik (dokter_id, hari, jam_mulai, jam_selesai) VALUES (?,?,?,?)",
-                      'isss', [$row['dokter_id'], $row['hari'], $jamMulai, $jamSelesai]);
-                    flash('success', 'Jadwal berhasil ditambahkan.');
-                }
+            $lama = one("SELECT dokter_id, hari FROM jadwal_praktik WHERE id = ?", 'i', [$pid]);
+            if (!$lama) {
+                flash('danger', 'Jadwal tidak ditemukan.');
                 redirect('admin/jadwal.php');
-            } catch (mysqli_sql_exception $e) {
-                flash('danger', handle_db_exception($e, 'Gagal menyimpan jadwal. Silakan coba lagi.'));
+            }
+            if ((int)$lama['dokter_id'] !== $row['dokter_id']) {
+                $jmlKunjungan = one("SELECT COUNT(*) AS total FROM kunjungan WHERE jadwal_id = ?", 'i', [$pid]);
+                if ((int)($jmlKunjungan['total'] ?? 0) > 0) {
+                    flash('danger', 'Dokter pada jadwal tidak dapat diubah karena sudah memiliki riwayat kunjungan. Buat jadwal baru untuk dokter lain.');
+                    $blocked = true;
+                }
+            }
+            if (!$blocked && $lama['hari'] !== $row['hari']) {
+                $jmlMenunggu = one("SELECT COUNT(*) AS total FROM kunjungan WHERE jadwal_id = ? AND status = 'Menunggu'", 'i', [$pid]);
+                if ((int)($jmlMenunggu['total'] ?? 0) > 0) {
+                    flash('danger', 'Hari jadwal tidak dapat diubah karena masih memiliki kunjungan berstatus Menunggu.');
+                    $blocked = true;
+                }
+            }
+        }
+
+        if (!$blocked) {
+            $overlapSql = "SELECT id, hari, jam_mulai, jam_selesai FROM jadwal_praktik
+                           WHERE dokter_id = ? AND hari = ? AND jam_mulai < ? AND jam_selesai > ?";
+            $overlapTypes = 'isss';
+            $overlapParams = [$row['dokter_id'], $row['hari'], $jamSelesai, $jamMulai];
+            if ($pid > 0) {
+                $overlapSql .= " AND id <> ?";
+                $overlapTypes .= 'i';
+                $overlapParams[] = $pid;
+            }
+            $overlap = one($overlapSql, $overlapTypes, $overlapParams);
+
+            if ($overlap) {
+                flash(
+                    'danger',
+                    'Jadwal bentrok dengan jadwal yang sudah terdaftar pada hari '
+                    . $overlap['hari'] . ' (' . jam($overlap['jam_mulai']) . ' - ' . jam($overlap['jam_selesai']) . ').'
+                );
+            } else {
+                try {
+                    if ($pid) {
+                        q("UPDATE jadwal_praktik SET dokter_id=?, hari=?, jam_mulai=?, jam_selesai=? WHERE id=?",
+                          'isssi', [$row['dokter_id'], $row['hari'], $jamMulai, $jamSelesai, $pid]);
+                        flash('success', 'Jadwal berhasil diperbarui.');
+                    } else {
+                        q("INSERT INTO jadwal_praktik (dokter_id, hari, jam_mulai, jam_selesai) VALUES (?,?,?,?)",
+                          'isss', [$row['dokter_id'], $row['hari'], $jamMulai, $jamSelesai]);
+                        flash('success', 'Jadwal berhasil ditambahkan.');
+                    }
+                    redirect('admin/jadwal.php');
+                } catch (mysqli_sql_exception $e) {
+                    flash('danger', handle_db_exception($e, 'Gagal menyimpan jadwal. Silakan coba lagi.'));
+                }
             }
         }
     }

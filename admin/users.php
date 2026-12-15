@@ -11,8 +11,52 @@ $row = ['nama' => '', 'username' => '', 'spesialisasi' => '', 'no_hp' => '', 'al
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     if (($_POST['act'] ?? '') === 'hapus') {
+        $delId = (int)($_POST['id'] ?? 0);
+        $currentUser = user();
+        if ($delId <= 0 || ($currentUser && $delId === (int)$currentUser['id'])) {
+            flash('danger', 'Akun sendiri tidak dapat dihapus.');
+            redirect("admin/users.php?role=$role");
+        }
+        $target = one("SELECT id, role FROM users WHERE id = ? AND role = ?", 'is', [$delId, $role]);
+        if (!$target) {
+            flash('danger', 'Data ' . $role . ' tidak ditemukan.');
+            redirect("admin/users.php?role=$role");
+        }
+        if ($target['role'] === 'admin') {
+            flash('danger', 'Akun admin tidak dapat dihapus.');
+            redirect("admin/users.php?role=$role");
+        }
+
+        $kunjunganTerkait = one(
+            "SELECT COUNT(*) AS total FROM kunjungan WHERE pasien_id = ? OR dokter_id = ?",
+            'ii',
+            [$delId, $delId]
+        );
+        $totalKunjungan = (int)($kunjunganTerkait['total'] ?? 0);
+
+        $totalJadwal = 0;
+        if ($role === 'dokter') {
+            $jadwalTerkait = one("SELECT COUNT(*) AS total FROM jadwal_praktik WHERE dokter_id = ?", 'i', [$delId]);
+            $totalJadwal = (int)($jadwalTerkait['total'] ?? 0);
+        }
+
+        if ($totalKunjungan > 0 || $totalJadwal > 0) {
+            $alasan = [];
+            if ($totalJadwal > 0) {
+                $alasan[] = 'jadwal praktik';
+            }
+            if ($totalKunjungan > 0) {
+                $alasan[] = 'riwayat kunjungan';
+            }
+            flash(
+                'danger',
+                'Data ' . $role . ' tidak dapat dihapus karena masih memiliki ' . implode(' dan ', $alasan) . '.'
+            );
+            redirect("admin/users.php?role=$role");
+        }
+
         try {
-            q("DELETE FROM users WHERE id = ? AND role = ?", 'is', [(int)$_POST['id'], $role]);
+            q("DELETE FROM users WHERE id = ? AND role = ?", 'is', [$delId, $role]);
             flash('success', 'Data ' . $role . ' berhasil dihapus.');
         } catch (mysqli_sql_exception $e) {
             flash('danger', handle_db_exception($e, 'Gagal menghapus data. Silakan coba lagi.'));
